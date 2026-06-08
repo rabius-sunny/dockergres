@@ -1,0 +1,2 @@
+"postgres" "SuperStrongPassword123"
+"db_user" "YetAnotherStrong123"

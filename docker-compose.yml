@@ -1,0 +1,66 @@
+name: RemoteDB
+
+services:
+  postgres:
+    image: postgres:17-alpine # Lightweight Alpine image
+    container_name: postgres-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256"
+    volumes:
+      - ./data:/var/lib/postgresql/data # Persistent storage
+      - ./config/postgresql.conf:/etc/postgresql/postgresql.conf:ro
+      - ./config/pg_hba.conf:/etc/postgresql/pg_hba.conf:ro
+    command: >
+      postgres -c config_file=/etc/postgresql/postgresql.conf
+    ports:
+      - "127.0.0.1:5432:5432" # Only local for PgBouncer
+    networks:
+      - db-network
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U postgres" ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    mem_limit: 512m # Hard limit
+    mem_reservation: 256m # Reserve this much
+    cpu_shares: 512 # Relative CPU weight
+    deploy:
+      resources:
+        limits:
+          cpus: '0.8' # Max 80% of 1 core
+          memory: 512M
+
+  pgbouncer:
+    image: edoburu/pgbouncer:latest # Minimal PgBouncer image
+    container_name: postgres-pgbouncer
+    restart: unless-stopped
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_USER: postgres
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+      DB_NAME: ${POSTGRES_DB}
+      POOL_MODE: transaction
+      DEFAULT_POOL_SIZE: 10
+      MAX_CLIENT_CONN: 500
+    volumes:
+      - ./pgbouncer.ini:/etc/pgbouncer/pgbouncer.ini:ro
+      - ./userlist.txt:/etc/pgbouncer/userlist.txt:ro
+    ports:
+      - "0.0.0.0:6432:6432" # Expose to outside
+    networks:
+      - db-network
+    depends_on:
+      postgres:
+        condition: service_healthy
+    mem_limit: 128m
+    mem_reservation: 64m
+    cpu_shares: 256
+
+networks:
+  db-network:
+    driver: bridge
